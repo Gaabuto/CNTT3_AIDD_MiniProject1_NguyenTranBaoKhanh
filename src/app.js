@@ -122,11 +122,31 @@ function returnCommand(args) {
   return { code: 0, lines: [`Đã trả phiếu ${loan.code}: ${loan.book} của ${loan.reader}${late}`], errors: [] };
 }
 
+// Lệnh overdue: phiếu chưa trả đã quá hạn, hạn sớm trước (cùng hạn thì theo mã phiếu). Chỉ đọc dữ liệu.
+function overdueCommand(args) {
+  const todayDate = today();
+  const overdueLoans = readData('loans')
+    .filter((loan) => isOverdue(loan, todayDate))
+    .sort((a, b) => {
+      if (a.due_date !== b.due_date) return a.due_date < b.due_date ? -1 : 1;
+      const codeA = String(a.code).toUpperCase();
+      const codeB = String(b.code).toUpperCase();
+      return codeA < codeB ? -1 : codeA > codeB ? 1 : 0;
+    });
+  if (overdueLoans.length === 0) return { code: 0, lines: ['Không có phiếu quá hạn'], errors: [] };
+  const lines = overdueLoans.map(
+    (loan) =>
+      `${loan.code} | ${loan.book} | ${loan.reader} | hạn ${formatDate(loan.due_date)} | trễ ${daysBetween(loan.due_date, todayDate)} ngày`
+  );
+  return { code: 0, lines, errors: [] };
+}
+
 // Bảng tên lệnh -> hàm xử lý.
 const COMMANDS = {
   books: booksCommand,
   borrow: borrowCommand,
   return: returnCommand,
+  overdue: overdueCommand,
 };
 
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
