@@ -1,7 +1,7 @@
 // Thư viện câu lạc bộ đọc sách. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
 const { readData, writeData } = require('./store');
-const { today, addDays, formatDate } = require('./dates');
+const { today, addDays, daysBetween, formatDate } = require('./dates');
 
 const USAGE = [
   'Cách dùng:',
@@ -100,10 +100,33 @@ function borrowCommand(args) {
   };
 }
 
+// Lệnh return: trả sách theo mã phiếu, ghi return_date là hôm nay. Kiểm lỗi theo thứ tự docs/contract.md mục 3.3.
+function returnCommand(args) {
+  const fail = (message) => ({ code: 1, lines: [], errors: [message] });
+  const loanInput = normalizeCode(args[0]);
+  if (!loanInput.raw) return fail('Cách dùng: node src/app.js return <mã phiếu>');
+
+  const loans = readData('loans');
+  const loan = loans.find((item) => String(item.code).toUpperCase() === loanInput.upper);
+  if (!loan) return fail(`Không có phiếu ${loanInput.raw}`);
+  if (loan.return_date !== null) {
+    return fail(`Phiếu ${loan.code} đã trả ngày ${formatDate(loan.return_date)}`);
+  }
+
+  // Hợp lệ: đã kiểm hết lỗi, ghi ngày trả rồi mới ghi dữ liệu.
+  const todayDate = today();
+  loan.return_date = todayDate;
+  writeData('loans', loans);
+  const lateDays = daysBetween(loan.due_date, todayDate);
+  const late = lateDays > 0 ? ` (trễ ${lateDays} ngày)` : '';
+  return { code: 0, lines: [`Đã trả phiếu ${loan.code}: ${loan.book} của ${loan.reader}${late}`], errors: [] };
+}
+
 // Bảng tên lệnh -> hàm xử lý.
 const COMMANDS = {
   books: booksCommand,
   borrow: borrowCommand,
+  return: returnCommand,
 };
 
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
