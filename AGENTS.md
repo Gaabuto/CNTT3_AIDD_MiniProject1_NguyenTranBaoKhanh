@@ -4,10 +4,11 @@ Chương trình dòng lệnh Node thuần (CommonJS) quản lý mượn, trả s
 
 ## Lệnh
 
-- `npm test`: chạy bộ test hợp đồng `test/contract.test.js` (18 ca), phải qua hết sau mỗi task.
+- `npm test`: chạy bộ test hợp đồng `test/contract.test.js` (18 ca); ca đã qua không được trượt lại ở task sau, app xong thì qua đủ 18/18.
 - `node scripts/try.js books`: chạy app trên bản sao của `data/`, hôm nay là 18/12/2026, in kết quả rồi dòng `mã thoát N`.
 - `node scripts/try.js borrow S03 BD05 + books`: nối nhiều lệnh bằng `+`, chạy lần lượt trên cùng một bản sao.
 - `TODAY=2026-12-23 node scripts/try.js overdue`: thử với ngày khác.
+- `node scripts/try.js search mang`: tìm sách theo tên sách hoặc tên tác giả (bỏ dấu, không phân biệt hoa thường).
 - Thử mọi lệnh có ghi dữ liệu (`borrow`, `return`) bằng `node scripts/try.js`, không chạy thẳng `node src/app.js` trên dữ liệu thật.
 
 ## Cấu trúc thư mục

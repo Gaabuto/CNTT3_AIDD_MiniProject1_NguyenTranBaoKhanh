@@ -9,6 +9,7 @@ const USAGE = [
   '  node src/app.js borrow <mã sách> <mã bạn đọc>   tạo phiếu mượn, hạn trả sau 14 ngày',
   '  node src/app.js return <mã phiếu>               trả sách',
   '  node src/app.js overdue                         phiếu quá hạn chưa trả',
+  '  node src/app.js search <từ khoá>                tìm sách theo tên sách hoặc tên tác giả',
 ];
 
 // Mã người dùng gõ: bỏ khoảng trắng hai đầu. raw để in lại trong câu "Không có ...", upper để so không phân biệt hoa thường.
@@ -141,12 +142,38 @@ function overdueCommand(args) {
   return { code: 0, lines, errors: [] };
 }
 
+// Bỏ dấu để so khi tìm: tách dấu (NFD), xoá dấu (U+0300–U+036F), đ/Đ thành d, đổi về chữ thường.
+function foldText(text) {
+  return String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+}
+
+// Lệnh search: tìm sách theo tên sách hoặc tên tác giả (không phân biệt dấu, hoa thường). Chỉ đọc dữ liệu.
+function searchCommand(args) {
+  // Từ khoá: nối các chữ bằng dấu cách, bỏ khoảng trắng hai đầu, gộp khoảng trắng liên tiếp.
+  const keyword = args.join(' ').trim().replace(/\s+/g, ' ');
+  if (!keyword) return { code: 1, lines: [], errors: ['Cách dùng: node src/app.js search <từ khoá>'] };
+
+  const books = readData('books');
+  const loans = readData('loans');
+  const folded = foldText(keyword);
+  const lines = books
+    .filter((book) => foldText(book.name).includes(folded) || foldText(book.author).includes(folded))
+    .map((book) => formatBookLine(book, loans));
+  if (lines.length === 0) return { code: 0, lines: [`Không có sách nào khớp "${keyword}"`], errors: [] };
+  return { code: 0, lines, errors: [] };
+}
+
 // Bảng tên lệnh -> hàm xử lý.
 const COMMANDS = {
   books: booksCommand,
   borrow: borrowCommand,
   return: returnCommand,
   overdue: overdueCommand,
+  search: searchCommand,
 };
 
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
