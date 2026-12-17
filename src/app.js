@@ -1,5 +1,7 @@
 // Thư viện câu lạc bộ đọc sách. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
+const { readData } = require('./store');
+
 const USAGE = [
   'Cách dùng:',
   '  node src/app.js books                           danh sách sách và số bản còn',
@@ -8,17 +10,52 @@ const USAGE = [
   '  node src/app.js overdue                         phiếu quá hạn chưa trả',
 ];
 
+// Mã người dùng gõ: bỏ khoảng trắng hai đầu. raw để in lại trong câu "Không có ...", upper để so không phân biệt hoa thường.
+function normalizeCode(text) {
+  const raw = String(text === undefined || text === null ? '' : text).trim();
+  return { raw, upper: raw.toUpperCase() };
+}
+
+// Số bản còn của một sách = copies trừ số phiếu chưa trả (return_date là null) của sách đó.
+function availableCopies(book, loans) {
+  const bookCode = book.code.toUpperCase();
+  const openLoans = loans.filter(
+    (loan) => String(loan.book).toUpperCase() === bookCode && loan.return_date === null
+  ).length;
+  return book.copies - openLoans;
+}
+
+// Một dòng của lệnh books: <mã> | <tên> | <tác giả> | còn <còn>/<copies>
+function formatBookLine(book, loans) {
+  return `${book.code} | ${book.name} | ${book.author} | còn ${availableCopies(book, loans)}/${book.copies}`;
+}
+
+// Lệnh books: mọi sách theo thứ tự trong books.json, kèm số bản còn.
+function booksCommand(args) {
+  const books = readData('books');
+  const loans = readData('loans');
+  return { code: 0, lines: books.map((book) => formatBookLine(book, loans)), errors: [] };
+}
+
+// Bảng tên lệnh -> hàm xử lý.
+const COMMANDS = {
+  books: booksCommand,
+};
+
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
 // Trả { code: mã thoát, lines: các dòng in ra màn hình (console.log), errors: các dòng báo lỗi (console.error) }.
-// Chưa làm lệnh nào: lệnh nào cũng trả cách dùng, mã thoát 1.
+// Không gõ lệnh hoặc lệnh không có trong bảng: trả cách dùng, mã thoát 1.
 function run(params) {
-  return { code: 1, errors: USAGE };
+  const name = params[0];
+  const command = Object.prototype.hasOwnProperty.call(COMMANDS, name) ? COMMANDS[name] : null;
+  if (!command) return { code: 1, lines: [], errors: USAGE };
+  return command(params.slice(1));
 }
 
 if (require.main === module) {
   const result = run(process.argv.slice(2));
-  if (result.lines) console.log(result.lines.join('\n'));
-  if (result.errors) console.error(result.errors.join('\n'));
+  if (result.lines && result.lines.length) console.log(result.lines.join('\n'));
+  if (result.errors && result.errors.length) console.error(result.errors.join('\n'));
   process.exitCode = result.code;
 }
 
