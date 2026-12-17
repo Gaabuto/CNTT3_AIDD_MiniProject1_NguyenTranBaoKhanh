@@ -1,6 +1,7 @@
 // Thư viện câu lạc bộ đọc sách. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
-const { readData } = require('./store');
+const { readData, writeData } = require('./store');
+const { today, addDays, formatDate } = require('./dates');
 
 const USAGE = [
   'Cách dùng:',
@@ -37,9 +38,72 @@ function booksCommand(args) {
   return { code: 0, lines: books.map((book) => formatBookLine(book, loans)), errors: [] };
 }
 
+// Phiếu quá hạn: chưa trả và hạn trả trước hôm nay (hạn đúng hôm nay chưa quá hạn).
+function isOverdue(loan, todayDate) {
+  return loan.return_date === null && loan.due_date < todayDate;
+}
+
+// Mã phiếu mới: PM + (số lớn nhất hiện có + 1), viết đủ 3 chữ số.
+function nextLoanCode(loans) {
+  const maxNumber = loans.reduce((max, loan) => {
+    const number = parseInt(String(loan.code).replace(/^PM/i, ''), 10);
+    return Number.isNaN(number) ? max : Math.max(max, number);
+  }, 0);
+  return 'PM' + String(maxNumber + 1).padStart(3, '0');
+}
+
+// Lệnh borrow: tạo phiếu mượn, hạn trả sau 14 ngày. Kiểm lỗi theo thứ tự docs/contract.md mục 3.2.
+function borrowCommand(args) {
+  const fail = (message) => ({ code: 1, lines: [], errors: [message] });
+  const bookInput = normalizeCode(args[0]);
+  const readerInput = normalizeCode(args[1]);
+  if (!bookInput.raw || !readerInput.raw) {
+    return fail('Cách dùng: node src/app.js borrow <mã sách> <mã bạn đọc>');
+  }
+
+  const books = readData('books');
+  const readers = readData('readers');
+  const loans = readData('loans');
+
+  const book = books.find((item) => item.code.toUpperCase() === bookInput.upper);
+  if (!book) return fail(`Không có sách ${bookInput.raw}`);
+
+  const reader = readers.find((item) => item.code.toUpperCase() === readerInput.upper);
+  if (!reader) return fail(`Không có bạn đọc ${readerInput.raw}`);
+
+  const todayDate = today();
+  const readerCode = reader.code.toUpperCase();
+  const readerLoans = loans.filter((loan) => String(loan.reader).toUpperCase() === readerCode);
+  if (readerLoans.some((loan) => isOverdue(loan, todayDate))) {
+    return fail(`${reader.code} có sách quá hạn, cần trả trước khi mượn`);
+  }
+  if (readerLoans.filter((loan) => loan.return_date === null).length >= 3) {
+    return fail(`${reader.code} đang mượn 3 cuốn, không mượn thêm được`);
+  }
+  if (availableCopies(book, loans) <= 0) return fail(`Sách ${book.code} đã hết bản`);
+
+  // Hợp lệ: đã kiểm hết lỗi, thêm phiếu mới rồi mới ghi dữ liệu.
+  const loan = {
+    code: nextLoanCode(loans),
+    book: book.code,
+    reader: reader.code,
+    borrow_date: todayDate,
+    due_date: addDays(todayDate, 14),
+    return_date: null,
+  };
+  loans.push(loan);
+  writeData('loans', loans);
+  return {
+    code: 0,
+    lines: [`Đã tạo phiếu ${loan.code}: ${loan.book} cho ${loan.reader}, hạn trả ${formatDate(loan.due_date)}`],
+    errors: [],
+  };
+}
+
 // Bảng tên lệnh -> hàm xử lý.
 const COMMANDS = {
   books: booksCommand,
+  borrow: borrowCommand,
 };
 
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['borrow', 'S03', 'BD05'].
